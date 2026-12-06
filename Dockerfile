@@ -16,4 +16,5 @@ RUN python3 -m venv /opt/venv \
 COPY server/ ./
 
 ENV PYTHON=/opt/venv/bin/python
-CMD ["node", "index.js"]
+ENV OMP_THREAD_LIMIT=1 
+CMD ["node", "index.js"] 

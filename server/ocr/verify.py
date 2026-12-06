@@ -33,6 +33,13 @@ def load_pages(path):
 
 def norm(n):
     return str(float(n)).rstrip("0").rstrip(".")
+def shrink(gray, max_side=1800):
+    h, w = gray.shape
+    s = max(h, w)
+    if s <= max_side:
+        return gray
+    f = max_side / s
+    return cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
 
 def prepared_versions(gray):
     """Same page, prepared three ways, so at least one is readable."""
@@ -81,26 +88,26 @@ def main():
     total = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else None
     name = sys.argv[4] if len(sys.argv) > 4 else ""
 
-    gray = load_pages(path)[0]
-    pass_numbers = []      # one set of numbers per OCR pass
-    all_text = []
+    gray = shrink(load_pages(path)[0])
     versions = prepared_versions(gray)
-    for label, psm in (("plain", 6), ("plain", 11), ("adaptive", 11), ("adaptive", 12)):
+    ob = norm(obtained)
+    pass_numbers = []
+    all_text = []
+
+    def run(label, psm):
         text = pytesseract.image_to_string(versions[label], config=f"--psm {psm}")
         all_text.append(text)
         pass_numbers.append({norm(n) for n in NUM.findall(text)})
 
     hits = lambda value: sum(1 for s in pass_numbers if value in s)
 
-    # The total is often printed small in the table footer. If it was not seen
-    # yet, keep reading the card with stronger settings before giving up.
+    for label, psm in (("plain", 6), ("plain", 11), ("adaptive", 11), ("adaptive", 12)):
+        run(label, psm)
+        if marks_in_words("\n".join(all_text)) is not None or hits(ob) >= 2:
+            break
+
     if total and hits(norm(total)) == 0:
-        for label, psm in (("adaptive3", 11), ("adaptive3", 12), ("otsu", 11)):
-            text = pytesseract.image_to_string(versions[label], config=f"--psm {psm}")
-            all_text.append(text)
-            pass_numbers.append({norm(n) for n in NUM.findall(text)})
-            if hits(norm(total)) >= 1:
-                break
+        run("adaptive3", 11)
 
     joined = "\n".join(all_text)
 
